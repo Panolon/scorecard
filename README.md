@@ -1,0 +1,164 @@
+# Scorecard generator
+
+Turns a weights table (`weights.xlsx`) into a scorecard workbook. In the workbook, an analyst picks a category for each item from a dropdown, and Excel calculates the scores and the grade.
+
+The generated workbook needs only Excel. All scoring is done with Excel formulas, so the file can be filled in, emailed and kept on file without Python.
+
+## Quick start
+
+Requires Python 3.10+.
+
+```
+pip install openpyxl xlsxwriter
+python main.py weights.xlsx -o scorecard.xlsx
+```
+
+| Option | Meaning |
+|---|---|
+| `weights` | Input weights table (default `weights.xlsx`) |
+| `-o`, `--output` | Output workbook (default `scorecard.xlsx`) |
+| `--force` | Generate the workbook even if the weights table has errors (for previewing a work in progress) |
+
+If the table has problems, the script lists them with their row numbers (and theme, if there are several) and stops without generating anything:
+
+```
+[ERROR] Under construction, row 6: variable weights under 'Financial ratios' sum to 0.8, expected 1
+[ERROR] For acquisition, row 14: 'Loan to Cost' (Financial strength / Financial ratios) has no categories
+```
+
+## Input: the weights table
+
+Each sheet holds one flat table. Row 1 is a header and is skipped. You can add as many factors, sub-factors, variables and categories as you need.
+
+| A | B | C | D | E | F | G | H |
+|---|---|---|---|---|---|---|---|
+| Factor | W | Sub-factor | W | Variable | W | Category | Points |
+| Financial strength | 0.20 | Financial ratios | 0.19 | DSCR | 0.10 | DSCR >= 1.15 | 100 |
+| | | | | | | 1.10 <= DSCR < 1.15 | 50 |
+| | | | | | | 1 <= DSCR < 1.10 | -50 |
+| | | Loan to Value (LTV) | 0.21 | | | LTV <= 65% | 100 |
+| | | | | | | 65% < LTV <= 75% | 65 |
+
+Rules:
+
+- **One row per category.** Each category gets the points in column H. Points can be negative.
+- **A blank cell means "same as the row above".** You only need to fill in a factor, sub-factor or variable on its first row. You can repeat it on later rows if you like, but a repeated weight must be identical each time.
+- **A sub-factor can be scored directly.** Leave the Variable name blank (as for LTV above) and it is scored as a single variable with weight 1. Its W cell can be blank or 1.
+- **Weights must sum to 1** at each level: across all factors, across the sub-factors of each factor, and across the variables of each sub-factor.
+- **List only the categories an analyst can choose.** The dropdown offers exactly the categories in the table, with no automatic "Non-applicable" option.
+- **Category names can be any length.** Within a variable, two names must not differ only in upper/lower case.
+
+### Themes: one sheet per theme
+
+To score the same kind of deal under different weightings, for example *Under construction* and *For acquisition*, put each weighting on its own sheet in the same workbook. **The sheet name is the theme name.** A workbook with only one sheet (plus an optional `Grades` sheet) is a single-theme scorecard with no theme selector.
+
+- **Items are matched across themes by name** (Factor / Sub-factor / Variable). A theme can leave out items or add its own, and each theme sets its own weights.
+- **Each theme's weights must sum to 1** at every level, checked theme by theme.
+- **A variable used in several themes must have the same categories and points in each.** The order can differ; the first theme's order is used.
+- **Theme names are limited by Excel's sheet-name rules:** at most 31 characters, and none of `[ ] : * ? / \`.
+
+### Optional: grade bands
+
+Add a sheet named `Grades` with a grade name in column A and a minimum score in column B (row 1 is a header). You can also add a column headed **PD** with each grade's probability of default, as a proportion (`0.016`) or a percentage (`1.6%`):
+
+| Grade | Min score | PD |
+|---|---|---|
+| Strong | 75 | 0.8% |
+| Fair | 50 | 1.6% |
+| Satisfactory | 25 | 5.6% |
+| Weak | -100 | 16% |
+
+If there is no `Grades` sheet, placeholder bands are used: Strong 80, Good 60, Satisfactory 40, Weak 0, with no PD. The bands are shared by all themes.
+
+If PD is given, it must be filled in for every grade and be between 0 and 1. You get a warning if PD doesn't rise from the best grade to the worst.
+
+## Output: the scorecard workbook
+
+| Sheet | Contents |
+|---|---|
+| **Summary** | A **Theme** dropdown at the top (only when there are several themes). One row per factor (linked to its sheet) with weight, score, weighted score and number of unanswered items. Below that: the total score, the grade, the grade's PD (if the Grades sheet has a PD column), and the grade bands, which you can edit. |
+| **Weights** | The factor, sub-factor and variable names, then a column group per theme with that theme's weights and the *Overall weight* (factor × sub-factor × variable). Cells are blank where an item is not in that theme. |
+| **One sheet per factor** | The factor row and its total, then each sub-factor followed by its variables. Each variable has a dropdown (yellow cell), and its categories and points are listed alongside. The factor score is in the top right, and the selected theme is shown under the title. |
+
+The sheets are protected. Only the dropdowns, the theme selector and the grade bands can be edited. To change weights or categories, edit the input table and generate the workbook again.
+
+### Switching theme
+
+The Weight column on every sheet follows the theme selected on the Summary, and all scores recalculate. Items that are not part of the selected theme are **greyed out**, show a weight of 0%, and are left out of the scores and the Unanswered count. A factor that isn't used at all shows "(not used in this theme)" under its title.
+
+Switching theme keeps the analyst's answers. Answers on items outside the theme are kept but ignored, so switching back restores them.
+
+### How scores are calculated
+
+- **Variable score:** the points of the selected category.
+- **Sub-factor score:** the weighted average of its variable scores.
+- **Factor score:** the weighted average of its sub-factor scores.
+- **Total score:** the weighted average of the factor scores.
+- **Grade:** the highest band whose minimum score the total reaches. A total below every band gets the lowest grade.
+- **PD:** the PD of that grade, from the grade-band table.
+
+All weights are those of the selected theme.
+
+**Unanswered items** are left out, and the remaining weights at that level are re-scaled to sum to 1. For example, if one of two equally weighted variables is unanswered, the other counts 100%. If nothing under a sub-factor or factor is answered, that whole level is left out the same way. Unanswered items are counted in the *Unanswered* column on the Summary sheet, so check that it shows 0 before you rely on the score.
+
+**Items not in the selected theme** are left out in the same way, but they are not counted as unanswered.
+
+## Testing the scorecard with sample customers
+
+`make_test.py` scores made-up customers and writes them side by side to `test.xlsx`:
+
+```
+python make_test.py weights.xlsx -o test.xlsx --n 3 --seed 42
+```
+
+| Customer | Selection on every variable | Purpose |
+|---|---|---|
+| Lowest | The category with the fewest points | Lowest possible score |
+| Highest | The category with the most points | Highest possible score |
+| Random 1..n | A uniformly random category | Typical cases |
+
+`--n` sets the number of random customers (default 3). `--seed` makes the random picks repeatable (default 42). `--force` runs even if the weights table has errors.
+
+`test.xlsx` has one sheet per theme. The customers are the same on every sheet, so you can compare a customer across themes, and each sheet lists only that theme's items, with its weights. On each sheet, each customer has a *Selection / Points / Weighted* column group. The rows show every factor, sub-factor and variable, followed by the total score and the grade. The selections are dropdowns and the scores are Excel formulas, so you can change a selection to try another case. The *Scales* sheet lists every variable's categories.
+
+The script also scores each customer in Python and prints the totals. The *Python total / check* row in `test.xlsx` shows **OK** when Excel's total matches the Python total. It shows **DIFF** after you change a selection, because the Python value is the one from when the file was generated.
+
+## Analysing the weights
+
+`analyze.py` writes an HTML report on how the weights drive customer scores. The report works offline and has one tab per theme.
+
+```
+pip install numpy
+python analyze.py weights.xlsx -o analysis.html --sims 20000 --seed 42 --shock 0.1
+```
+
+With every item answered, the total is `Σ W × points`, where `W = w_factor × w_subfactor × w_variable`. The report shows:
+
+| Section | What it shows |
+|---|---|
+| Tiles | Number of variables, effective number of variables `1 / ΣW²`, score range, expected score and spread |
+| Where the score comes from | Each factor's share of the weight, of the swing and of the variance |
+| Swing by variable | `W × (max − min points)`: how far each variable can move the score |
+| Score distribution | Scores of simulated customers, with the grade bands and the share in each |
+| Grade sensitivity | Share of customers whose grade changes when one variable moves one category |
+| Factor weight stress test | Share of customers whose grade changes when a factor weight moves by ±`--shock` |
+| One customer's score | Waterfall from the average customer to the final score, for the test customers |
+| All variables | Sortable table of the numbers above |
+
+Simulated customers pick each category with equal chance, as in `make_test.py`. `--customers` sets the number of random customers in the waterfall (default 3). The script stops if the weights table has errors.
+
+## Project layout
+
+```
+main.py                 command-line entry point
+make_test.py            writes test.xlsx with Lowest / Highest / Random test customers
+analyze.py              writes an HTML report on how the weights drive scores
+scorecard/
+  model.py              data classes: Factor > SubFactor > Variable > Category (each item has a weight per theme), Grade, Issue
+  reader.py             reads each theme sheet (filling blanks from the row above), combines the themes, reads the Grades sheet
+  validate.py           checks per theme that weights sum to 1, that every item has categories, etc.
+  scoring.py            scores a customer in Python, using the same rules as the workbook
+  writer.py             builds the output workbook with xlsxwriter
+```
+
+
