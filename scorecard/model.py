@@ -1,9 +1,9 @@
 """Data model for a scorecard: Factor -> SubFactor -> Variable -> Category.
 
-A scorecard can have several themes (e.g. "Under construction", "For
-acquisition"). Every node keeps one weight per theme it belongs to; a node
-missing from a theme's `weights` is not part of that theme. Categories and
-points belong to the variable and are the same in every theme.
+A scorecard can have several themes (e.g. "Complete and stabilised",
+"Construction phase"). Every node keeps one weight per theme it belongs to; a
+node missing from a theme's `weights` is not part of that theme. Categories
+and points belong to the variable and are the same in every theme.
 """
 from __future__ import annotations
 

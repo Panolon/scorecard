@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scorecard weight analysis</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11,11,11,0.10);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #4a3aa7; --s8: #e34948;
+  --pos: #2a78d6; --neg: #e34948; --neutral: #898781; --zone: #f0efec;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+    --pos: #3987e5; --neg: #e66767; --zone: #383835;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+  --pos: #3987e5; --neg: #e66767; --zone: #383835;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; }
+h2 { font-size: 16px; margin: 0 0 2px; font-weight: 600; }
+.sub { color: var(--ink-2); margin: 0 0 12px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 16px; margin: 16px 0; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; }
+.tabs button, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.tabs button[aria-pressed="true"] { border-color: var(--ink); font-weight: 600; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 12px 14px; }
+.tile .label { color: var(--ink-2); font-size: 13px; }
+.tile .value { font-size: 24px; font-weight: 600; }
+.tile .note { color: var(--muted); font-size: 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; color: var(--ink-2); font-size: 13px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--c); vertical-align: -1px; }
+.legend span.tick::before { width: 2px; height: 12px; border-radius: 0; }
+.chart { width: 100%; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--ink-2); font-size: 12px; }
+.chart .muted { fill: var(--muted); }
+.chart .strong { fill: var(--ink); font-weight: 600; }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.axis { stroke: var(--axis); stroke-width: 1; }
+.hit { fill: transparent; }
+.hit:hover { fill: var(--ring); }
+.math { color: var(--ink-2); }
+.math code { background: var(--page); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.row2 .card { margin: 0; }
+@media (max-width: 800px) { .row2 { grid-template-columns: 1fr; } }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--grid); text-align: right; }
+th { color: var(--ink-2); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 0; background: var(--surface); }
+th:nth-child(-n+3), td:nth-child(-n+3) { text-align: left; }
+td .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+.scroll { overflow-x: auto; max-height: 520px; }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.12); max-width: 340px; display: none; }
+#tip b { font-weight: 600; }
+#tip .k { color: var(--ink-2); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Scorecard weight analysis</h1>
+  <p class="sub" id="subtitle"></p>
+  <div class="tabs" id="tabs"></div>
+
+  <div class="tiles" id="tiles" style="margin-top:16px"></div>
+
+  <section class="card">
+    <h2>Where the score comes from</h2>
+    <p class="sub">Each factor's share of the nominal weight, of the swing (how far its variables can move the score) and of the variance (how much of the difference between customers it explains).</p>
+    <div class="legend" id="factorLegend"></div>
+    <div class="chart" id="shares"></div>
+  </section>
+
+  <section class="card">
+    <h2>Swing by variable</h2>
+    <p class="sub">Score points a variable adds between its lowest and highest category: <code>W × (max − min points)</code>. The tick marks <code>W × 100</code>, its swing on a 0–100 scale. A bar past its tick has a wider points range than 0–100.</p>
+    <div class="legend" id="swingLegend"></div>
+    <div class="chart" id="swing"></div>
+  </section>
+
+  <section class="card">
+    <h2>Score distribution</h2>
+    <p class="sub" id="histSub"></p>
+    <div class="chart" id="hist"></div>
+  </section>
+
+  <div class="row2">
+    <section class="card">
+      <h2>Grade sensitivity</h2>
+      <p class="sub">Share of simulated customers whose grade changes if this one variable moves one category up or down. Top 15.</p>
+      <div class="chart" id="sens"></div>
+    </section>
+    <section class="card">
+      <h2>Factor weight stress test</h2>
+      <p class="sub" id="stressSub"></p>
+      <div class="chart" id="stress"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>One customer's score</h2>
+    <p class="sub">Starts at the average customer's score and adds each variable's contribution <code>W × (points − average points)</code>. The largest movers are shown, the rest grouped.</p>
+    <label>Customer <select id="customer"></select></label>
+    <div class="chart" id="waterfall" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card">
+    <h2>All variables</h2>
+    <p class="sub">Click a column to sort.</p>
+    <div class="scroll"><table id="table"></table></div>
+  </section>
+
+  <section class="card math">
+    <h2>Method</h2>
+    <p>With every item answered, the total is linear in the points: <code>total = Σ W·points</code>, where <code>W = w_factor × w_subfactor × w_variable</code> is the variable's overall weight in the theme. So:</p>
+    <ul>
+      <li><b>Range.</b> Lowest score <code>Σ W·min</code>, highest <code>Σ W·max</code>. The swings add up to the difference.</li>
+      <li><b>Expected score and spread.</b> If each category is picked with equal chance and variables independently, <code>E = Σ W·mean</code> and <code>Var = Σ W²·Var(points)</code>. A variable's variance share is <code>W²·Var(points) / Var</code>.</li>
+      <li><b>Effective number of variables.</b> <code>N_eff = 1 / Σ W²</code>: the number of equally weighted variables with the same concentration. Far below the actual count means a few variables dominate.</li>
+      <li><b>Simulation.</b> Grade shares, grade sensitivity and the stress test use simulated customers with uniform random picks (same as test_scorecard.py). Real customers are not uniform, so read these as properties of the weights, not of a portfolio.</li>
+      <li><b>Unanswered items</b> are re-scaled away in the workbook; this analysis assumes everything is answered.</li>
+    </ul>
+  </section>
+</main>
+<div id="tip" role="tooltip"></div>
+<script>
+const DATA = {"source": "weights.xlsx", "shock": 0.1, "waterfallTop": 12, "themes": [{"name": "Complete and stabilised", "kpi": {"n": 13, "neff": 11.548872180451125, "lo": 10.0, "hi": 99.99999999999997, "mean": 55.41666666666668, "sd": 10.574584228101937, "simMean": 55.43015625, "simSd": 10.677162616448523, "sims": 20000}, "factors": [{"name": "Financial strength", "f": 0, "weight": 0.25, "swingShare": 0.25, "varShare": 0.13754791130949492}, {"name": "Asset characteristics", "f": 1, "weight": 0.25, "swingShare": 0.25, "varShare": 0.31439522585027413}, {"name": "Strength of Sponsor/Developer", "f": 2, "weight": 0.25, "swingShare": 0.25, "varShare": 0.20959681723351606}, {"name": "Security Package", "f": 3, "weight": 0.25, "swingShare": 0.25, "varShare": 0.33846004560671483}], "vars": [{"f": 0, "factor": "Financial strength", "sub": "Market conditions", "name": "Market conditions", "W": 0.0625, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 5.625, "swingShare": 0.0625, "varShare": 0.039299403231284266, "sens": 0.1032, "sensUp": 0.05355, "sensDown": 0.04965}, {"f": 0, "factor": "Financial strength", "sub": "Financial ratios and advance rate", "name": "DSCR", "W": 0.03125, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 2.8125, "swingShare": 0.03125, "varShare": 0.009824850807821067, "sens": 0.0521, "sensUp": 0.0268, "sensDown": 0.0253}, {"f": 0, "factor": "Financial strength", "sub": "Financial ratios and advance rate", "name": "Loan to Value (LTV)", "W": 0.03125, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 2.8125, "swingShare": 0.03125, "varShare": 0.009824850807821067, "sens": 0.052, "sensUp": 0.02685, "sensDown": 0.02515}, {"f": 0, "factor": "Financial strength", "sub": "Stress analysis", "name": "Stress analysis", "W": 0.0625, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 5.625, "swingShare": 0.0625, "varShare": 0.039299403231284266, "sens": 0.10395, "sensUp": 0.05395, "sensDown": 0.05}, {"f": 0, "factor": "Financial strength", "sub": "Cash-flow predictability", "name": "Complete and stabilised property", "W": 0.0625, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 5.625, "swingShare": 0.0625, "varShare": 0.039299403231284266, "sens": 0.1021, "sensUp": 0.05295, "sensDown": 0.04915}, {"f": 1, "factor": "Asset characteristics", "sub": "Location", "name": "Location", "W": 0.125, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 11.25, "swingShare": 0.125, "varShare": 0.15719761292513706, "sens": 0.21585, "sensUp": 0.1093, "sensDown": 0.10655}, {"f": 1, "factor": "Asset characteristics", "sub": "Design and condition", "name": "Design and condition", "W": 0.125, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 11.25, "swingShare": 0.125, "varShare": 0.15719761292513706, "sens": 0.21645, "sensUp": 0.10825, "sensDown": 0.1082}, {"f": 2, "factor": "Strength of Sponsor/Developer", "sub": "Financial capacity and willingness to support the property", "name": "Financial capacity and willingness to support the property", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.06986560574450536, "sens": 0.1419, "sensUp": 0.0715, "sensDown": 0.0704}, {"f": 2, "factor": "Strength of Sponsor/Developer", "sub": "Reputation and track record with similar properties", "name": "Reputation and track record with similar properties", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.06986560574450536, "sens": 0.13925, "sensUp": 0.0704, "sensDown": 0.06885}, {"f": 2, "factor": "Strength of Sponsor/Developer", "sub": "Relationships with relevant real estate actors", "name": "Relationships with relevant real estate actors", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.06986560574450536, "sens": 0.14165, "sensUp": 0.0708, "sensDown": 0.07085}, {"f": 3, "factor": "Security Package", "sub": "Nature of lien", "name": "Nature of lien", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 60.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.08694386492649554, "sens": 0.1888, "sensUp": 0.09635, "sensDown": 0.09245}, {"f": 3, "factor": "Security Package", "sub": "Assignment of rents", "name": "Assignment of rents", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.12575809034010965, "sens": 0.29045, "sensUp": 0.1488, "sensDown": 0.14165}, {"f": 3, "factor": "Security Package", "sub": "Quality of the insurance coverage", "name": "Quality of the insurance coverage", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.12575809034010965, "sens": 0.29425, "sensUp": 0.14965, "sensDown": 0.1446}], "stress": [{"name": "Financial strength", "f": 0, "down": 0.00605, "downShift": 0.011808493589749244, "up": 0.0095, "upShift": -0.011232469512188587}, {"name": "Asset characteristics", "f": 1, "down": 0.01805, "downShift": 0.0077988782051333005, "up": 0.01515, "upShift": -0.007418445121945165}, {"name": "Strength of Sponsor/Developer", "f": 2, "down": 0.01385, "downShift": 0.008606570512825816, "up": 0.0144, "upShift": -0.008186737804872097}, {"name": "Security Package", "f": 3, "down": 0.01825, "downShift": -0.028213942307687444, "up": 0.01825, "upShift": 0.02683765243903038}], "customers": [{"name": "Lowest", "total": 10.0, "grade": "Weak", "contribs": [{"v": 0, "pick": "Weak: Weak market, recovery uncertain; losing tenants at lease expiry; new leases on less favourable terms", "points": 10.0, "delta": -2.8125}, {"v": 1, "pick": "Weak: DSCR has deteriorated significantly", "points": 10.0, "delta": -1.40625}, {"v": 2, "pick": "Weak: LTV is well above underwriting standards for new loans", "points": 10.0, "delta": -1.40625}, {"v": 3, "pick": "Weak: Finances are strained; default likely unless conditions improve in the near term", "points": 10.0, "delta": -2.8125}, {"v": 4, "pick": "Weak: Leases of various terms, tenants of varying credit quality; very high turnover; high vacancy; significant re-letting costs", "points": 10.0, "delta": -2.8125}, {"v": 5, "pick": "Weak: Location, configuration, design and maintenance have contributed to the property's difficulties", "points": 10.0, "delta": -5.625}, {"v": 6, "pick": "Weak: Weaknesses in configuration, design or maintenance", "points": 10.0, "delta": -5.625}, {"v": 7, "pick": "Weak: Lacks capacity or willingness to support the property", "points": 10.0, "delta": -3.75}, {"v": 8, "pick": "Weak: Ineffective management, substandard sponsor quality; past difficulties managing properties", "points": 10.0, "delta": -3.75}, {"v": 9, "pick": "Weak: Poor relationships with leasing agents or other service providers", "points": 10.0, "delta": -3.75}, {"v": 10, "pick": "Weak: Lender's ability to foreclose is constrained", "points": 10.0, "delta": -4.166666666666666}, {"v": 11, "pick": "Weak: No assignment, or information needed to notify tenants is not maintained", "points": 10.0, "delta": -3.75}, {"v": 12, "pick": "Weak: Substandard", "points": 10.0, "delta": -3.75}]}, {"name": "Highest", "total": 100.0, "grade": "Strong", "contribs": [{"v": 0, "pick": "Strong: Supply and demand in equilibrium; new competing properties equal to or below forecast demand", "points": 100.0, "delta": 2.8125}, {"v": 1, "pick": "Strong: DSCR is strong", "points": 100.0, "delta": 1.40625}, {"v": 2, "pick": "Strong: LTV is low for the property type", "points": 100.0, "delta": 1.40625}, {"v": 3, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 4, "pick": "Strong: Long-term leases, creditworthy tenants, scattered maturities; good retention; low vacancy; predictable expenses", "points": 100.0, "delta": 2.8125}, {"v": 5, "pick": "Strong: Highly desirable location, convenient to services tenants desire", "points": 100.0, "delta": 5.625}, {"v": 6, "pick": "Strong: Favoured for its design, configuration and maintenance; highly competitive with new properties", "points": 100.0, "delta": 5.625}, {"v": 7, "pick": "Strong: Substantial cash contribution; substantial resources, limited liabilities; properties diversified by region and type", "points": 100.0, "delta": 3.75}, {"v": 8, "pick": "Strong: Experienced management, high sponsor quality; strong reputation and lengthy successful record", "points": 100.0, "delta": 3.75}, {"v": 9, "pick": "Strong: Strong relationships with leading actors such as leasing agents", "points": 100.0, "delta": 3.75}, {"v": 10, "pick": "Strong: Perfected first lien", "points": 100.0, "delta": 3.333333333333333}, {"v": 11, "pick": "Strong / Good / Satisfactory: Assignment obtained; tenant information kept so rents can be redirected to the lender", "points": 100.0, "delta": 3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}, {"name": "Random 1", "total": 65.9375, "grade": "Good", "contribs": [{"v": 0, "pick": "Strong: Supply and demand in equilibrium; new competing properties equal to or below forecast demand", "points": 100.0, "delta": 2.8125}, {"v": 1, "pick": "Good: DSCR is satisfactory", "points": 70.0, "delta": 0.46875}, {"v": 2, "pick": "Strong: LTV is low for the property type", "points": 100.0, "delta": 1.40625}, {"v": 3, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 4, "pick": "Good: Mostly long-term leases, tenants of varying credit quality; normal turnover; low vacancy; predictable expenses", "points": 70.0, "delta": 0.9375}, {"v": 5, "pick": "Satisfactory: Location lacks a competitive advantage", "points": 40.0, "delta": -1.875}, {"v": 6, "pick": "Weak: Weaknesses in configuration, design or maintenance", "points": 10.0, "delta": -5.625}, {"v": 7, "pick": "Strong: Substantial cash contribution; substantial resources, limited liabilities; properties diversified by region and type", "points": 100.0, "delta": 3.75}, {"v": 8, "pick": "Strong: Experienced management, high sponsor quality; strong reputation and lengthy successful record", "points": 100.0, "delta": 3.75}, {"v": 9, "pick": "Satisfactory: Adequate relationships with leasing agents and other service providers", "points": 40.0, "delta": -1.25}, {"v": 10, "pick": "Weak: Lender's ability to foreclose is constrained", "points": 10.0, "delta": -4.166666666666666}, {"v": 11, "pick": "Strong / Good / Satisfactory: Assignment obtained; tenant information kept so rents can be redirected to the lender", "points": 100.0, "delta": 3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}, {"name": "Random 2", "total": 77.1875, "grade": "Good", "contribs": [{"v": 0, "pick": "Strong: Supply and demand in equilibrium; new competing properties equal to or below forecast demand", "points": 100.0, "delta": 2.8125}, {"v": 1, "pick": "Good: DSCR is satisfactory", "points": 70.0, "delta": 0.46875}, {"v": 2, "pick": "Strong: LTV is low for the property type", "points": 100.0, "delta": 1.40625}, {"v": 3, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 4, "pick": "Good: Mostly long-term leases, tenants of varying credit quality; normal turnover; low vacancy; predictable expenses", "points": 70.0, "delta": 0.9375}, {"v": 5, "pick": "Strong: Highly desirable location, convenient to services tenants desire", "points": 100.0, "delta": 5.625}, {"v": 6, "pick": "Satisfactory: Adequate configuration, design and maintenance", "points": 40.0, "delta": -1.875}, {"v": 7, "pick": "Strong: Substantial cash contribution; substantial resources, limited liabilities; properties diversified by region and type", "points": 100.0, "delta": 3.75}, {"v": 8, "pick": "Satisfactory: Moderate management and sponsor quality; track record raises no serious concerns", "points": 40.0, "delta": -1.25}, {"v": 9, "pick": "Strong: Strong relationships with leading actors such as leasing agents", "points": 100.0, "delta": 3.75}, {"v": 10, "pick": "Strong: Perfected first lien", "points": 100.0, "delta": 3.333333333333333}, {"v": 11, "pick": "Weak: No assignment, or information needed to notify tenants is not maintained", "points": 10.0, "delta": -3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}, {"name": "Random 3", "total": 51.25, "grade": "Satisfactory", "contribs": [{"v": 0, "pick": "Satisfactory: Roughly in equilibrium; competing properties arriving or planned; design may not be state of the art", "points": 40.0, "delta": -0.9375}, {"v": 1, "pick": "Good: DSCR is satisfactory", "points": 70.0, "delta": 0.46875}, {"v": 2, "pick": "Weak: LTV is well above underwriting standards for new loans", "points": 10.0, "delta": -1.40625}, {"v": 3, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 4, "pick": "Strong: Long-term leases, creditworthy tenants, scattered maturities; good retention; low vacancy; predictable expenses", "points": 100.0, "delta": 2.8125}, {"v": 5, "pick": "Good: Desirable location, convenient to services tenants desire", "points": 70.0, "delta": 1.875}, {"v": 6, "pick": "Satisfactory: Adequate configuration, design and maintenance", "points": 40.0, "delta": -1.875}, {"v": 7, "pick": "Weak: Lacks capacity or willingness to support the property", "points": 10.0, "delta": -3.75}, {"v": 8, "pick": "Satisfactory: Moderate management and sponsor quality; track record raises no serious concerns", "points": 40.0, "delta": -1.25}, {"v": 9, "pick": "Weak: Poor relationships with leasing agents or other service providers", "points": 10.0, "delta": -3.75}, {"v": 10, "pick": "Good / Satisfactory: Perfected first lien, with junior liens; total LTV of all senior positions within a typical first loan LTV", "points": 70.0, "delta": 0.8333333333333333}, {"v": 11, "pick": "Weak: No assignment, or information needed to notify tenants is not maintained", "points": 10.0, "delta": -3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}], "hist": {"edges": [10.0, 12.25, 14.499999999999998, 16.749999999999996, 18.999999999999996, 21.249999999999996, 23.499999999999993, 25.749999999999993, 27.999999999999993, 30.249999999999993, 32.49999999999999, 34.749999999999986, 36.999999999999986, 39.249999999999986, 41.499999999999986, 43.749999999999986, 45.999999999999986, 48.249999999999986, 50.499999999999986, 52.749999999999986, 54.999999999999986, 57.24999999999998, 59.49999999999998, 61.74999999999998, 63.99999999999998, 66.24999999999997, 68.49999999999997, 70.74999999999997, 72.99999999999997, 75.24999999999997, 77.49999999999997, 79.74999999999997, 81.99999999999997, 84.24999999999997, 86.49999999999997, 88.74999999999997, 90.99999999999997, 93.24999999999997, 95.49999999999997, 97.74999999999997, 99.99999999999997], "counts": [0, 0, 0, 1, 4, 8, 20, 47, 62, 132, 252, 335, 459, 590, 817, 1178, 1216, 1395, 1503, 1597, 1764, 1570, 1458, 1236, 1100, 980, 736, 512, 380, 269, 192, 93, 45, 19, 20, 7, 3, 0, 0, 0]}, "grades": [{"name": "Strong", "min": 85.0, "pd": null, "share": 0.002}, {"name": "Good", "min": 55.0, "pd": null, "share": 0.51625}, {"name": "Satisfactory", "min": 25.0, "pd": null, "share": 0.4805}, {"name": "Weak", "min": 0.0, "pd": null, "share": 0.00125}]}, {"name": "Complete but not stabilised", "kpi": {"n": 13, "neff": 11.548872180451125, "lo": 10.0, "hi": 99.99999999999997, "mean": 55.10416666666667, "sd": 10.625255307390136, "simMean": 55.12096875, "simSd": 10.731561920290233, "sims": 20000}, "factors": [{"name": "Financial strength", "f": 0, "weight": 0.25, "swingShare": 0.25, "varShare": 0.1457542409534336}, {"name": "Asset characteristics", "f": 1, "weight": 0.25, "swingShare": 0.25, "varShare": 0.31140371954442786}, {"name": "Strength of Sponsor/Developer", "f": 2, "weight": 0.25, "swingShare": 0.25, "varShare": 0.20760247969628526}, {"name": "Security Package", "f": 3, "weight": 0.25, "swingShare": 0.25, "varShare": 0.33523955980585324}], "vars": [{"f": 0, "factor": "Financial strength", "sub": "Market conditions", "name": "Market conditions", "W": 0.0625, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 5.625, "swingShare": 0.0625, "varShare": 0.03892546494305348, "sens": 0.10325, "sensUp": 0.05175, "sensDown": 0.0515}, {"f": 0, "factor": "Financial strength", "sub": "Financial ratios and advance rate", "name": "DSCR", "W": 0.03125, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 2.8125, "swingShare": 0.03125, "varShare": 0.00973136623576337, "sens": 0.05165, "sensUp": 0.02545, "sensDown": 0.0262}, {"f": 0, "factor": "Financial strength", "sub": "Financial ratios and advance rate", "name": "Loan to Value (LTV)", "W": 0.03125, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 2.8125, "swingShare": 0.03125, "varShare": 0.00973136623576337, "sens": 0.0512, "sensUp": 0.0251, "sensDown": 0.0261}, {"f": 0, "factor": "Financial strength", "sub": "Stress analysis", "name": "Stress analysis", "W": 0.0625, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 5.625, "swingShare": 0.0625, "varShare": 0.03892546494305348, "sens": 0.10545, "sensUp": 0.05255, "sensDown": 0.0529}, {"f": 0, "factor": "Financial strength", "sub": "Cash-flow predictability", "name": "Complete but not stabilised property", "W": 0.0625, "min": 10.0, "max": 100.0, "mean": 50.0, "swing": 5.625, "swingShare": 0.0625, "varShare": 0.048440578595799894, "sens": 0.1375, "sensUp": 0.06865, "sensDown": 0.06885}, {"f": 1, "factor": "Asset characteristics", "sub": "Location", "name": "Location", "W": 0.125, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 11.25, "swingShare": 0.125, "varShare": 0.15570185977221393, "sens": 0.2156, "sensUp": 0.10905, "sensDown": 0.10655}, {"f": 1, "factor": "Asset characteristics", "sub": "Design and condition", "name": "Design and condition", "W": 0.125, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 11.25, "swingShare": 0.125, "varShare": 0.15570185977221393, "sens": 0.21685, "sensUp": 0.1079, "sensDown": 0.10895}, {"f": 2, "factor": "Strength of Sponsor/Developer", "sub": "Financial capacity and willingness to support the property", "name": "Financial capacity and willingness to support the property", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.06920082656542842, "sens": 0.14125, "sensUp": 0.06965, "sensDown": 0.0716}, {"f": 2, "factor": "Strength of Sponsor/Developer", "sub": "Reputation and track record with similar properties", "name": "Reputation and track record with similar properties", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.06920082656542842, "sens": 0.1401, "sensUp": 0.07, "sensDown": 0.0701}, {"f": 2, "factor": "Strength of Sponsor/Developer", "sub": "Relationships with relevant real estate actors", "name": "Relationships with relevant real estate actors", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.06920082656542842, "sens": 0.1407, "sensUp": 0.06985, "sensDown": 0.07085}, {"f": 3, "factor": "Security Package", "sub": "Nature of lien", "name": "Nature of lien", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 60.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.08611658417031091, "sens": 0.18915, "sensUp": 0.095, "sensDown": 0.09415}, {"f": 3, "factor": "Security Package", "sub": "Assignment of rents", "name": "Assignment of rents", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.12456148781777115, "sens": 0.2905, "sensUp": 0.1481, "sensDown": 0.1424}, {"f": 3, "factor": "Security Package", "sub": "Quality of the insurance coverage", "name": "Quality of the insurance coverage", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.12456148781777115, "sens": 0.29385, "sensUp": 0.14915, "sensDown": 0.1447}], "stress": [{"name": "Financial strength", "f": 0, "down": 0.00645, "downShift": 0.035592147435903033, "up": 0.01105, "upShift": -0.0338559451219448}, {"name": "Asset characteristics", "f": 1, "down": 0.0179, "downShift": -0.0001290064102513922, "up": 0.01525, "upShift": 0.0001227134146401321}, {"name": "Strength of Sponsor/Developer", "f": 2, "down": 0.0142, "downShift": 0.0006786858974411265, "up": 0.01435, "upShift": -0.0006455792682867955}, {"name": "Security Package", "f": 3, "down": 0.01905, "downShift": -0.03614182692307215, "up": 0.0174, "upShift": 0.034378810975615695}], "customers": [{"name": "Lowest", "total": 10.0, "grade": "Weak", "contribs": [{"v": 0, "pick": "Weak: Weak market, recovery uncertain; losing tenants at lease expiry; new leases on less favourable terms", "points": 10.0, "delta": -2.8125}, {"v": 1, "pick": "Weak: DSCR has deteriorated significantly", "points": 10.0, "delta": -1.40625}, {"v": 2, "pick": "Weak: LTV is well above underwriting standards for new loans", "points": 10.0, "delta": -1.40625}, {"v": 3, "pick": "Weak: Finances are strained; default likely unless conditions improve in the near term", "points": 10.0, "delta": -2.8125}, {"v": 4, "pick": "Weak: Market rents below expectations; cash flow coverage tight despite achieving target occupancy", "points": 10.0, "delta": -2.5}, {"v": 5, "pick": "Weak: Location, configuration, design and maintenance have contributed to the property's difficulties", "points": 10.0, "delta": -5.625}, {"v": 6, "pick": "Weak: Weaknesses in configuration, design or maintenance", "points": 10.0, "delta": -5.625}, {"v": 7, "pick": "Weak: Lacks capacity or willingness to support the property", "points": 10.0, "delta": -3.75}, {"v": 8, "pick": "Weak: Ineffective management, substandard sponsor quality; past difficulties managing properties", "points": 10.0, "delta": -3.75}, {"v": 9, "pick": "Weak: Poor relationships with leasing agents or other service providers", "points": 10.0, "delta": -3.75}, {"v": 10, "pick": "Weak: Lender's ability to foreclose is constrained", "points": 10.0, "delta": -4.166666666666666}, {"v": 11, "pick": "Weak: No assignment, or information needed to notify tenants is not maintained", "points": 10.0, "delta": -3.75}, {"v": 12, "pick": "Weak: Substandard", "points": 10.0, "delta": -3.75}]}, {"name": "Highest", "total": 100.0, "grade": "Strong", "contribs": [{"v": 0, "pick": "Strong: Supply and demand in equilibrium; new competing properties equal to or below forecast demand", "points": 100.0, "delta": 2.8125}, {"v": 1, "pick": "Strong: DSCR is strong", "points": 100.0, "delta": 1.40625}, {"v": 2, "pick": "Strong: LTV is low for the property type", "points": 100.0, "delta": 1.40625}, {"v": 3, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 4, "pick": "Strong / Good: Leasing meets or exceeds projections; stabilisation expected in the near future", "points": 100.0, "delta": 3.125}, {"v": 5, "pick": "Strong: Highly desirable location, convenient to services tenants desire", "points": 100.0, "delta": 5.625}, {"v": 6, "pick": "Strong: Favoured for its design, configuration and maintenance; highly competitive with new properties", "points": 100.0, "delta": 5.625}, {"v": 7, "pick": "Strong: Substantial cash contribution; substantial resources, limited liabilities; properties diversified by region and type", "points": 100.0, "delta": 3.75}, {"v": 8, "pick": "Strong: Experienced management, high sponsor quality; strong reputation and lengthy successful record", "points": 100.0, "delta": 3.75}, {"v": 9, "pick": "Strong: Strong relationships with leading actors such as leasing agents", "points": 100.0, "delta": 3.75}, {"v": 10, "pick": "Strong: Perfected first lien", "points": 100.0, "delta": 3.333333333333333}, {"v": 11, "pick": "Strong / Good / Satisfactory: Assignment obtained; tenant information kept so rents can be redirected to the lender", "points": 100.0, "delta": 3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}, {"name": "Random 1", "total": 62.1875, "grade": "Good", "contribs": [{"v": 0, "pick": "Strong: Supply and demand in equilibrium; new competing properties equal to or below forecast demand", "points": 100.0, "delta": 2.8125}, {"v": 1, "pick": "Good: DSCR is satisfactory", "points": 70.0, "delta": 0.46875}, {"v": 2, "pick": "Strong: LTV is low for the property type", "points": 100.0, "delta": 1.40625}, {"v": 3, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 4, "pick": "Weak: Market rents below expectations; cash flow coverage tight despite achieving target occupancy", "points": 10.0, "delta": -2.5}, {"v": 5, "pick": "Satisfactory: Location lacks a competitive advantage", "points": 40.0, "delta": -1.875}, {"v": 6, "pick": "Weak: Weaknesses in configuration, design or maintenance", "points": 10.0, "delta": -5.625}, {"v": 7, "pick": "Strong: Substantial cash contribution; substantial resources, limited liabilities; properties diversified by region and type", "points": 100.0, "delta": 3.75}, {"v": 8, "pick": "Strong: Experienced management, high sponsor quality; strong reputation and lengthy successful record", "points": 100.0, "delta": 3.75}, {"v": 9, "pick": "Satisfactory: Adequate relationships with leasing agents and other service providers", "points": 40.0, "delta": -1.25}, {"v": 10, "pick": "Weak: Lender's ability to foreclose is constrained", "points": 10.0, "delta": -4.166666666666666}, {"v": 11, "pick": "Strong / Good / Satisfactory: Assignment obtained; tenant information kept so rents can be redirected to the lender", "points": 100.0, "delta": 3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}, {"name": "Random 2", "total": 79.0625, "grade": "Good", "contribs": [{"v": 0, "pick": "Strong: Supply and demand in equilibrium; new competing properties equal to or below forecast demand", "points": 100.0, "delta": 2.8125}, {"v": 1, "pick": "Good: DSCR is satisfactory", "points": 70.0, "delta": 0.46875}, {"v": 2, "pick": "Strong: LTV is low for the property type", "points": 100.0, "delta": 1.40625}, {"v": 3, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 4, "pick": "Strong / Good: Leasing meets or exceeds projections; stabilisation expected in the near future", "points": 100.0, "delta": 3.125}, {"v": 5, "pick": "Strong: Highly desirable location, convenient to services tenants desire", "points": 100.0, "delta": 5.625}, {"v": 6, "pick": "Satisfactory: Adequate configuration, design and maintenance", "points": 40.0, "delta": -1.875}, {"v": 7, "pick": "Strong: Substantial cash contribution; substantial resources, limited liabilities; properties diversified by region and type", "points": 100.0, "delta": 3.75}, {"v": 8, "pick": "Satisfactory: Moderate management and sponsor quality; track record raises no serious concerns", "points": 40.0, "delta": -1.25}, {"v": 9, "pick": "Strong: Strong relationships with leading actors such as leasing agents", "points": 100.0, "delta": 3.75}, {"v": 10, "pick": "Strong: Perfected first lien", "points": 100.0, "delta": 3.333333333333333}, {"v": 11, "pick": "Weak: No assignment, or information needed to notify tenants is not maintained", "points": 10.0, "delta": -3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}, {"name": "Random 3", "total": 45.625, "grade": "Satisfactory", "contribs": [{"v": 0, "pick": "Satisfactory: Roughly in equilibrium; competing properties arriving or planned; design may not be state of the art", "points": 40.0, "delta": -0.9375}, {"v": 1, "pick": "Good: DSCR is satisfactory", "points": 70.0, "delta": 0.46875}, {"v": 2, "pick": "Weak: LTV is well above underwriting standards for new loans", "points": 10.0, "delta": -1.40625}, {"v": 3, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 4, "pick": "Weak: Market rents below expectations; cash flow coverage tight despite achieving target occupancy", "points": 10.0, "delta": -2.5}, {"v": 5, "pick": "Good: Desirable location, convenient to services tenants desire", "points": 70.0, "delta": 1.875}, {"v": 6, "pick": "Satisfactory: Adequate configuration, design and maintenance", "points": 40.0, "delta": -1.875}, {"v": 7, "pick": "Weak: Lacks capacity or willingness to support the property", "points": 10.0, "delta": -3.75}, {"v": 8, "pick": "Satisfactory: Moderate management and sponsor quality; track record raises no serious concerns", "points": 40.0, "delta": -1.25}, {"v": 9, "pick": "Weak: Poor relationships with leasing agents or other service providers", "points": 10.0, "delta": -3.75}, {"v": 10, "pick": "Good / Satisfactory: Perfected first lien, with junior liens; total LTV of all senior positions within a typical first loan LTV", "points": 70.0, "delta": 0.8333333333333333}, {"v": 11, "pick": "Weak: No assignment, or information needed to notify tenants is not maintained", "points": 10.0, "delta": -3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}], "hist": {"edges": [10.0, 12.25, 14.499999999999998, 16.749999999999996, 18.999999999999996, 21.249999999999996, 23.499999999999993, 25.749999999999993, 27.999999999999993, 30.249999999999993, 32.49999999999999, 34.749999999999986, 36.999999999999986, 39.249999999999986, 41.499999999999986, 43.749999999999986, 45.999999999999986, 48.249999999999986, 50.499999999999986, 52.749999999999986, 54.999999999999986, 57.24999999999998, 59.49999999999998, 61.74999999999998, 63.99999999999998, 66.24999999999997, 68.49999999999997, 70.74999999999997, 72.99999999999997, 75.24999999999997, 77.49999999999997, 79.74999999999997, 81.99999999999997, 84.24999999999997, 86.49999999999997, 88.74999999999997, 90.99999999999997, 93.24999999999997, 95.49999999999997, 97.74999999999997, 99.99999999999997], "counts": [0, 0, 0, 1, 4, 10, 23, 52, 73, 140, 279, 346, 492, 629, 842, 1165, 1269, 1415, 1510, 1569, 1807, 1518, 1428, 1251, 1028, 963, 675, 529, 359, 273, 173, 87, 45, 19, 16, 7, 3, 0, 0, 0]}, "grades": [{"name": "Strong", "min": 85.0, "pd": null, "share": 0.00175}, {"name": "Good", "min": 55.0, "pd": null, "share": 0.5064}, {"name": "Satisfactory", "min": 25.0, "pd": null, "share": 0.49055}, {"name": "Weak", "min": 0.0, "pd": null, "share": 0.0013}]}, {"name": "Construction phase", "kpi": {"n": 13, "neff": 12.799999999999997, "lo": 10.0, "hi": 99.99999999999996, "mean": 55.0, "sd": 10.208333333333334, "simMean": 55.02365625, "simSd": 10.2998410443116, "sims": 20000}, "factors": [{"name": "Financial strength", "f": 0, "weight": 0.25, "swingShare": 0.25, "varShare": 0.16867971678467303}, {"name": "Asset characteristics", "f": 1, "weight": 0.25, "swingShare": 0.25, "varShare": 0.24323198667221987}, {"name": "Strength of Sponsor/Developer", "f": 2, "weight": 0.25, "swingShare": 0.25, "varShare": 0.22490628904623072}, {"name": "Security Package", "f": 3, "weight": 0.25, "swingShare": 0.25, "varShare": 0.36318200749687624}], "vars": [{"f": 0, "factor": "Financial strength", "sub": "Market conditions", "name": "Market conditions", "W": 0.0625, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 5.625, "swingShare": 0.0625, "varShare": 0.04216992919616826, "sens": 0.11065, "sensUp": 0.05575, "sensDown": 0.0549}, {"f": 0, "factor": "Financial strength", "sub": "Financial ratios and advance rate", "name": "Loan to Value (LTV)", "W": 0.0625, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 5.625, "swingShare": 0.0625, "varShare": 0.04216992919616826, "sens": 0.1126, "sensUp": 0.0563, "sensDown": 0.0563}, {"f": 0, "factor": "Financial strength", "sub": "Stress analysis", "name": "Stress analysis", "W": 0.0625, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 5.625, "swingShare": 0.0625, "varShare": 0.04216992919616826, "sens": 0.11055, "sensUp": 0.0559, "sensDown": 0.05465}, {"f": 0, "factor": "Financial strength", "sub": "Cash-flow predictability", "name": "Construction phase", "W": 0.0625, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 5.625, "swingShare": 0.0625, "varShare": 0.04216992919616826, "sens": 0.1116, "sensUp": 0.05555, "sensDown": 0.05605}, {"f": 1, "factor": "Asset characteristics", "sub": "Location", "name": "Location", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.07496876301541024, "sens": 0.14965, "sensUp": 0.0744, "sensDown": 0.07525}, {"f": 1, "factor": "Asset characteristics", "sub": "Design and condition", "name": "Design and condition", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.07496876301541024, "sens": 0.14815, "sensUp": 0.0756, "sensDown": 0.07255}, {"f": 1, "factor": "Asset characteristics", "sub": "Property is under construction", "name": "Property is under construction", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 50.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.0932944606413994, "sens": 0.19565, "sensUp": 0.09675, "sensDown": 0.0989}, {"f": 2, "factor": "Strength of Sponsor/Developer", "sub": "Financial capacity and willingness to support the property", "name": "Financial capacity and willingness to support the property", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.07496876301541024, "sens": 0.1509, "sensUp": 0.07585, "sensDown": 0.07505}, {"f": 2, "factor": "Strength of Sponsor/Developer", "sub": "Reputation and track record with similar properties", "name": "Reputation and track record with similar properties", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.07496876301541024, "sens": 0.15095, "sensUp": 0.0759, "sensDown": 0.07505}, {"f": 2, "factor": "Strength of Sponsor/Developer", "sub": "Relationships with relevant real estate actors", "name": "Relationships with relevant real estate actors", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.07496876301541024, "sens": 0.15205, "sensUp": 0.07525, "sensDown": 0.0768}, {"f": 3, "factor": "Security Package", "sub": "Nature of lien", "name": "Nature of lien", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 60.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.0932944606413994, "sens": 0.2055, "sensUp": 0.10405, "sensDown": 0.10145}, {"f": 3, "factor": "Security Package", "sub": "Assignment of rents", "name": "Assignment of rents", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.13494377342773842, "sens": 0.30485, "sensUp": 0.15515, "sensDown": 0.1497}, {"f": 3, "factor": "Security Package", "sub": "Quality of the insurance coverage", "name": "Quality of the insurance coverage", "W": 0.08333333333333333, "min": 10.0, "max": 100.0, "mean": 55.0, "swing": 7.5, "swingShare": 0.08333333333333333, "varShare": 0.13494377342773842, "sens": 0.3104, "sensUp": 0.1566, "sensDown": 0.1538}], "stress": [{"name": "Financial strength", "f": 0, "down": 0.0176, "downShift": 0.0008469551282131177, "up": 0.0087, "upShift": -0.0008056402438939651}, {"name": "Asset characteristics", "f": 1, "down": 0.01575, "downShift": 0.03960657051282856, "up": 0.01765, "upShift": -0.03767454268291831}, {"name": "Strength of Sponsor/Developer", "f": 2, "down": 0.01485, "downShift": -0.0018165064102483133, "up": 0.0173, "upShift": 0.001727896341471736}, {"name": "Security Package", "f": 3, "down": 0.0185, "downShift": -0.03863701923076143, "up": 0.01515, "upShift": 0.03675228658537491}], "customers": [{"name": "Lowest", "total": 10.0, "grade": "Weak", "contribs": [{"v": 0, "pick": "Weak: Weak market, recovery uncertain; losing tenants at lease expiry; new leases on less favourable terms", "points": 10.0, "delta": -2.8125}, {"v": 1, "pick": "Weak: LTV is well above underwriting standards for new loans", "points": 10.0, "delta": -2.8125}, {"v": 2, "pick": "Weak: Finances are strained; default likely unless conditions improve in the near term", "points": 10.0, "delta": -2.8125}, {"v": 3, "pick": "Weak: Deteriorating due to cost overruns, market decline, tenant cancellations or other factors; possible dispute with the permanent lender", "points": 10.0, "delta": -2.8125}, {"v": 4, "pick": "Weak: Location, configuration, design and maintenance have contributed to the property's difficulties", "points": 10.0, "delta": -3.75}, {"v": 5, "pick": "Weak: Weaknesses in configuration, design or maintenance", "points": 10.0, "delta": -3.75}, {"v": 6, "pick": "Weak: Over budget or unrealistic given technical hazards; contractors may be under-qualified", "points": 10.0, "delta": -3.333333333333333}, {"v": 7, "pick": "Weak: Lacks capacity or willingness to support the property", "points": 10.0, "delta": -3.75}, {"v": 8, "pick": "Weak: Ineffective management, substandard sponsor quality; past difficulties managing properties", "points": 10.0, "delta": -3.75}, {"v": 9, "pick": "Weak: Poor relationships with leasing agents or other service providers", "points": 10.0, "delta": -3.75}, {"v": 10, "pick": "Weak: Lender's ability to foreclose is constrained", "points": 10.0, "delta": -4.166666666666666}, {"v": 11, "pick": "Weak: No assignment, or information needed to notify tenants is not maintained", "points": 10.0, "delta": -3.75}, {"v": 12, "pick": "Weak: Substandard", "points": 10.0, "delta": -3.75}]}, {"name": "Highest", "total": 100.0, "grade": "Strong", "contribs": [{"v": 0, "pick": "Strong: Supply and demand in equilibrium; new competing properties equal to or below forecast demand", "points": 100.0, "delta": 2.8125}, {"v": 1, "pick": "Strong: LTV is low for the property type", "points": 100.0, "delta": 2.8125}, {"v": 2, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 3, "pick": "Strong: Fully pre-leased through the loan tenor or pre-sold to an investment grade party, or binding take-out financing from an investment grade lender", "points": 100.0, "delta": 2.8125}, {"v": 4, "pick": "Strong: Highly desirable location, convenient to services tenants desire", "points": 100.0, "delta": 3.75}, {"v": 5, "pick": "Strong: Favoured for its design, configuration and maintenance; highly competitive with new properties", "points": 100.0, "delta": 3.75}, {"v": 6, "pick": "Strong / Good: Conservative budget, limited technical hazards, highly qualified contractors", "points": 100.0, "delta": 4.166666666666666}, {"v": 7, "pick": "Strong: Substantial cash contribution; substantial resources, limited liabilities; properties diversified by region and type", "points": 100.0, "delta": 3.75}, {"v": 8, "pick": "Strong: Experienced management, high sponsor quality; strong reputation and lengthy successful record", "points": 100.0, "delta": 3.75}, {"v": 9, "pick": "Strong: Strong relationships with leading actors such as leasing agents", "points": 100.0, "delta": 3.75}, {"v": 10, "pick": "Strong: Perfected first lien", "points": 100.0, "delta": 3.333333333333333}, {"v": 11, "pick": "Strong / Good / Satisfactory: Assignment obtained; tenant information kept so rents can be redirected to the lender", "points": 100.0, "delta": 3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}, {"name": "Random 1", "total": 69.375, "grade": "Good", "contribs": [{"v": 0, "pick": "Strong: Supply and demand in equilibrium; new competing properties equal to or below forecast demand", "points": 100.0, "delta": 2.8125}, {"v": 1, "pick": "Strong: LTV is low for the property type", "points": 100.0, "delta": 2.8125}, {"v": 2, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 3, "pick": "Weak: Deteriorating due to cost overruns, market decline, tenant cancellations or other factors; possible dispute with the permanent lender", "points": 10.0, "delta": -2.8125}, {"v": 4, "pick": "Satisfactory: Location lacks a competitive advantage", "points": 40.0, "delta": -1.25}, {"v": 5, "pick": "Weak: Weaknesses in configuration, design or maintenance", "points": 10.0, "delta": -3.75}, {"v": 6, "pick": "Strong / Good: Conservative budget, limited technical hazards, highly qualified contractors", "points": 100.0, "delta": 4.166666666666666}, {"v": 7, "pick": "Strong: Substantial cash contribution; substantial resources, limited liabilities; properties diversified by region and type", "points": 100.0, "delta": 3.75}, {"v": 8, "pick": "Strong: Experienced management, high sponsor quality; strong reputation and lengthy successful record", "points": 100.0, "delta": 3.75}, {"v": 9, "pick": "Satisfactory: Adequate relationships with leasing agents and other service providers", "points": 40.0, "delta": -1.25}, {"v": 10, "pick": "Weak: Lender's ability to foreclose is constrained", "points": 10.0, "delta": -4.166666666666666}, {"v": 11, "pick": "Strong / Good / Satisfactory: Assignment obtained; tenant information kept so rents can be redirected to the lender", "points": 100.0, "delta": 3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}, {"name": "Random 2", "total": 80.625, "grade": "Good", "contribs": [{"v": 0, "pick": "Strong: Supply and demand in equilibrium; new competing properties equal to or below forecast demand", "points": 100.0, "delta": 2.8125}, {"v": 1, "pick": "Strong: LTV is low for the property type", "points": 100.0, "delta": 2.8125}, {"v": 2, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 3, "pick": "Good: Fully pre-leased or pre-sold to a creditworthy party, or binding permanent financing from a creditworthy lender", "points": 70.0, "delta": 0.9375}, {"v": 4, "pick": "Strong: Highly desirable location, convenient to services tenants desire", "points": 100.0, "delta": 3.75}, {"v": 5, "pick": "Satisfactory: Adequate configuration, design and maintenance", "points": 40.0, "delta": -1.25}, {"v": 6, "pick": "Strong / Good: Conservative budget, limited technical hazards, highly qualified contractors", "points": 100.0, "delta": 4.166666666666666}, {"v": 7, "pick": "Strong: Substantial cash contribution; substantial resources, limited liabilities; properties diversified by region and type", "points": 100.0, "delta": 3.75}, {"v": 8, "pick": "Satisfactory: Moderate management and sponsor quality; track record raises no serious concerns", "points": 40.0, "delta": -1.25}, {"v": 9, "pick": "Strong: Strong relationships with leading actors such as leasing agents", "points": 100.0, "delta": 3.75}, {"v": 10, "pick": "Strong: Perfected first lien", "points": 100.0, "delta": 3.333333333333333}, {"v": 11, "pick": "Weak: No assignment, or information needed to notify tenants is not maintained", "points": 10.0, "delta": -3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}, {"name": "Random 3", "total": 42.5, "grade": "Satisfactory", "contribs": [{"v": 0, "pick": "Satisfactory: Roughly in equilibrium; competing properties arriving or planned; design may not be state of the art", "points": 40.0, "delta": -0.9375}, {"v": 1, "pick": "Weak: LTV is well above underwriting standards for new loans", "points": 10.0, "delta": -2.8125}, {"v": 2, "pick": "Strong: Can meet its obligations during severe financial stress", "points": 100.0, "delta": 2.8125}, {"v": 3, "pick": "Weak: Deteriorating due to cost overruns, market decline, tenant cancellations or other factors; possible dispute with the permanent lender", "points": 10.0, "delta": -2.8125}, {"v": 4, "pick": "Good: Desirable location, convenient to services tenants desire", "points": 70.0, "delta": 1.25}, {"v": 5, "pick": "Satisfactory: Adequate configuration, design and maintenance", "points": 40.0, "delta": -1.25}, {"v": 6, "pick": "Satisfactory: Adequate budget, ordinarily qualified contractors", "points": 40.0, "delta": -0.8333333333333333}, {"v": 7, "pick": "Weak: Lacks capacity or willingness to support the property", "points": 10.0, "delta": -3.75}, {"v": 8, "pick": "Satisfactory: Moderate management and sponsor quality; track record raises no serious concerns", "points": 40.0, "delta": -1.25}, {"v": 9, "pick": "Weak: Poor relationships with leasing agents or other service providers", "points": 10.0, "delta": -3.75}, {"v": 10, "pick": "Good / Satisfactory: Perfected first lien, with junior liens; total LTV of all senior positions within a typical first loan LTV", "points": 70.0, "delta": 0.8333333333333333}, {"v": 11, "pick": "Weak: No assignment, or information needed to notify tenants is not maintained", "points": 10.0, "delta": -3.75}, {"v": 12, "pick": "Strong / Good / Satisfactory: Appropriate", "points": 100.0, "delta": 3.75}]}], "hist": {"edges": [10.0, 12.25, 14.499999999999998, 16.749999999999996, 18.999999999999996, 21.249999999999996, 23.499999999999993, 25.749999999999993, 27.999999999999993, 30.249999999999993, 32.49999999999999, 34.749999999999986, 36.999999999999986, 39.249999999999986, 41.499999999999986, 43.749999999999986, 45.999999999999986, 48.249999999999986, 50.499999999999986, 52.749999999999986, 54.999999999999986, 57.24999999999998, 59.49999999999998, 61.74999999999998, 63.99999999999998, 66.24999999999997, 68.49999999999997, 70.74999999999997, 72.99999999999997, 75.24999999999997, 77.49999999999997, 79.74999999999997, 81.99999999999997, 84.24999999999997, 86.49999999999997, 88.74999999999997, 90.99999999999997, 93.24999999999997, 95.49999999999997, 97.74999999999997, 99.99999999999996], "counts": [0, 0, 1, 0, 1, 12, 15, 31, 78, 92, 229, 365, 339, 795, 712, 1237, 1421, 1220, 1805, 1434, 1871, 1787, 1215, 1478, 901, 979, 709, 417, 380, 177, 156, 69, 33, 24, 9, 6, 2, 0, 0, 0]}, "grades": [{"name": "Strong", "min": 85.0, "pd": null, "share": 0.00135}, {"name": "Good", "min": 55.0, "pd": null, "share": 0.4945}, {"name": "Satisfactory", "min": 25.0, "pd": null, "share": 0.50295}, {"name": "Weak", "min": 0.0, "pd": null, "share": 0.0012}]}]};
+const NS = "http://www.w3.org/2000/svg";
+let T = DATA.themes[0];
+let customerIdx = 0;
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = (x, d = 1) => (x == null || isNaN(x)) ? "–" : x.toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
+const pct = (x, d = 1) => num(100 * x, d) + "%";
+const signed = (x, d = 1) => (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x), d);
+const fcol = f => f < 8 ? `var(--s${f + 1})` : "var(--neutral)";
+const clip = (s, n) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+
+function niceTicks(lo, hi, n = 5) {
+  if (hi === lo) hi = lo + 1;
+  const step0 = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= step0);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+
+// Horizontal bar from x0 (baseline, square) to x1 (data end, 4px rounded).
+function barPath(x0, x1, y, h) {
+  const l = Math.min(x0, x1), w = Math.max(Math.abs(x1 - x0), 0.5), r = Math.min(4, w / 2, h / 2);
+  if (x1 >= x0) return `M${l},${y}H${l + w - r}Q${l + w},${y} ${l + w},${y + r}V${y + h - r}Q${l + w},${y + h} ${l + w - r},${y + h}H${l}Z`;
+  return `M${l + w},${y}H${l + r}Q${l},${y} ${l},${y + r}V${y + h - r}Q${l},${y + h} ${l + r},${y + h}H${l + w}Z`;
+}
+
+function svg(w, h, body) { return `<svg xmlns="${NS}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${body}</svg>`; }
+const tipAttr = html => ` data-tip="${esc(html)}"`;
+const labelWidth = w => Math.min(300, Math.max(110, w * 0.38));
+const labelChars = lw => Math.floor(lw / 6.6);
+
+function xAxis(scale, ticks, top, bottom, fmt) {
+  return ticks.map(t => `<line class="grid" x1="${scale(t)}" x2="${scale(t)}" y1="${top}" y2="${bottom}"/>` +
+    `<text class="muted" x="${scale(t)}" y="${bottom + 14}" text-anchor="middle">${fmt(t)}</text>`).join("");
+}
+
+// rows: {label, value, color, tip, tick?}
+function hbars(el, rows, opts = {}) {
+  const W = el.clientWidth || 600, lw = labelWidth(W), rowH = 24, barH = 14, top = 4;
+  const right = W - 56, H = top + rows.length * rowH + 22;
+  const max = Math.max(...rows.map(r => Math.max(r.value, r.tick || 0)), 1e-9);
+  const ticks = niceTicks(0, max, Math.max(2, Math.floor((right - lw) / 90)));
+  const xmax = Math.max(max, ticks[ticks.length - 1]);
+  const x = v => lw + (right - lw) * v / xmax;
+  let b = xAxis(x, ticks, top, top + rows.length * rowH, opts.fmt || (v => num(v, 0)));
+  rows.forEach((r, i) => {
+    const y = top + i * rowH;
+    b += `<text x="${lw - 8}" y="${y + rowH / 2 + 4}" text-anchor="end">${esc(clip(r.label, labelChars(lw)))}</text>`;
+    b += `<path d="${barPath(x(0), x(r.value), y + (rowH - barH) / 2, barH)}" style="fill:${r.color}"/>`;
+    if (r.tick != null) b += `<line x1="${x(r.tick)}" x2="${x(r.tick)}" y1="${y + 3}" y2="${y + rowH - 3}" style="stroke:var(--ink);stroke-width:2"/>`;
+    b += `<text x="${x(Math.max(r.value, r.tick || 0)) + 6}" y="${y + rowH / 2 + 4}">${(opts.valueFmt || (v => num(v, 1)))(r.value)}</text>`;
+    b += `<rect class="hit" x="0" y="${y}" width="${W}" height="${rowH}"${tipAttr(r.tip)}/>`;
+  });
+  b += `<line class="axis" x1="${x(0)}" x2="${x(0)}" y1="${top}" y2="${top + rows.length * rowH}"/>`;
+  el.innerHTML = svg(W, H, b);
+}
+
+// rows: {label, segs: [{value (share), color, ink (label color on the fill), tip}]}, each row sums to 1.
+function stacked(el, rows) {
+  const W = el.clientWidth || 600, lw = Math.min(150, W * 0.3), rowH = 36, barH = 20, right = W - 8, gap = 2;
+  const H = rows.length * rowH + 22;
+  const x = v => lw + (right - lw) * v;
+  let b = xAxis(x, [0, .25, .5, .75, 1], 0, rows.length * rowH, v => pct(v, 0));
+  rows.forEach((r, i) => {
+    const y = i * rowH + (rowH - barH) / 2;
+    b += `<text x="${lw - 8}" y="${y + barH / 2 + 4}" text-anchor="end" class="strong">${esc(r.label)}</text>`;
+    let acc = 0;
+    const segs = r.segs.filter(s => s.value > 0);
+    segs.forEach((s, k) => {
+      const x0 = x(acc) + (k ? gap / 2 : 0), x1 = x(acc + s.value) - (k < segs.length - 1 ? gap / 2 : 0);
+      acc += s.value;
+      if (x1 <= x0) return;
+      const d = k === segs.length - 1 ? barPath(x0, x1, y, barH) : `M${x0},${y}H${x1}V${y + barH}H${x0}Z`;
+      b += `<path d="${d}" style="fill:${s.color}"${tipAttr(s.tip)}/>`;
+      const lbl = pct(s.value, 0);
+      if (x1 - x0 > lbl.length * 7 + 10) b += `<text x="${(x0 + x1) / 2}" y="${y + barH / 2 + 4}" text-anchor="middle" style="fill:${s.ink};pointer-events:none">${lbl}</text>`;
+    });
+  });
+  el.innerHTML = svg(W, H, b);
+}
+
+function histogram(el, t) {
+  const W = el.clientWidth || 600, H = 260, left = 44, right = W - 12, top = 26, bottom = H - 24;
+  const e = t.hist.edges, c = t.hist.counts, n = t.kpi.sims;
+  const lo = e[0], hi = e[e.length - 1], ymax = Math.max(...c) / n;
+  const x = v => left + (right - left) * (v - lo) / (hi - lo || 1);
+  const yt = niceTicks(0, ymax, 4), ytop = Math.max(ymax, yt[yt.length - 1]);
+  const y = v => bottom - (bottom - top) * v / ytop;
+  let b = "";
+  // Grade zones, best grade on the right.
+  t.grades.forEach((g, k) => {
+    const z0 = Math.max(g.min, lo), z1 = k ? Math.min(t.grades[k - 1].min, hi) : hi;
+    if (z1 <= z0) return;
+    if (k % 2 === 0) b += `<rect x="${x(z0)}" y="${top - 18}" width="${x(z1) - x(z0)}" height="${bottom - top + 18}" style="fill:var(--zone);opacity:.6"/>`;
+    b += `<text x="${(x(z0) + x(z1)) / 2}" y="${top - 5}" text-anchor="middle" class="strong">${esc(g.name)} · ${pct(g.share, 0)}</text>`;
+    if (g.min > lo) b += `<line x1="${x(g.min)}" x2="${x(g.min)}" y1="${top - 18}" y2="${bottom}" style="stroke:var(--ink-2);stroke-width:1"/>`;
+  });
+  yt.forEach(v => b += `<line class="grid" x1="${left}" x2="${right}" y1="${y(v)}" y2="${y(v)}"/><text class="muted" x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${pct(v, 0)}</text>`);
+  c.forEach((cnt, i) => {
+    const x0 = x(e[i]) + 1, x1 = x(e[i + 1]) - 1, v = cnt / n;
+    if (v > 0) {
+      const h = bottom - y(v), r = Math.min(4, h, (x1 - x0) / 2);
+      b += `<path d="M${x0},${bottom}V${y(v) + r}Q${x0},${y(v)} ${x0 + r},${y(v)}H${x1 - r}Q${x1},${y(v)} ${x1},${y(v) + r}V${bottom}Z" style="fill:var(--s1)"/>`;
+    }
+    b += `<rect class="hit" x="${x(e[i])}" y="${top}" width="${x(e[i + 1]) - x(e[i])}" height="${bottom - top}"${tipAttr(`<b>Score ${num(e[i])} to ${num(e[i + 1])}</b><br><span class="k">Customers</span> ${pct(v)}`)}/>`;
+  });
+  niceTicks(lo, hi, Math.floor((right - left) / 70)).forEach(v => b += `<text class="muted" x="${x(v)}" y="${bottom + 16}" text-anchor="middle">${num(v, 0)}</text>`);
+  b += `<line class="axis" x1="${left}" x2="${right}" y1="${bottom}" y2="${bottom}"/>`;
+  const m = t.kpi.mean;
+  b += `<line x1="${x(m)}" x2="${x(m)}" y1="${top}" y2="${bottom}" style="stroke:var(--ink);stroke-width:2"/><text x="${x(m) + 4}" y="${top + 12}" class="strong">mean ${num(m)}</text>`;
+  el.innerHTML = svg(W, H, b);
+}
+
+// rows: {label, left, right, tip}: shares of customers changing grade at −shock / +shock.
+function tornado(el, rows, shock) {
+  const W = el.clientWidth || 500, lw = Math.min(170, W * 0.34), rowH = 26, barH = 14, top = 20;
+  const H = top + rows.length * rowH + 22, mid = lw + (W - lw) / 2, half = (W - lw) / 2 - 40;
+  const max = Math.max(...rows.flatMap(r => [r.left, r.right]), 1e-9);
+  const x = v => half * v / max;
+  let b = `<text x="${mid - 6}" y="12" text-anchor="end" class="muted">weight −${pct(shock, 0)}</text><text x="${mid + 6}" y="12" class="muted">weight +${pct(shock, 0)}</text>`;
+  rows.forEach((r, i) => {
+    const y = top + i * rowH, yb = y + (rowH - barH) / 2;
+    b += `<text x="${lw - 8}" y="${y + rowH / 2 + 4}" text-anchor="end">${esc(clip(r.label, labelChars(lw)))}</text>`;
+    b += `<path d="${barPath(mid, mid - x(r.left), yb, barH)}" style="fill:${r.color}"/>`;
+    b += `<path d="${barPath(mid, mid + x(r.right), yb, barH)}" style="fill:${r.color}"/>`;
+    b += `<text x="${mid - x(r.left) - 4}" y="${y + rowH / 2 + 4}" text-anchor="end">${pct(r.left)}</text>`;
+    b += `<text x="${mid + x(r.right) + 4}" y="${y + rowH / 2 + 4}">${pct(r.right)}</text>`;
+    b += `<rect class="hit" x="0" y="${y}" width="${W}" height="${rowH}"${tipAttr(r.tip)}/>`;
+  });
+  b += `<line class="axis" x1="${mid}" x2="${mid}" y1="${top}" y2="${top + rows.length * rowH}"/>`;
+  el.innerHTML = svg(W, H, b);
+}
+
+// rows: {label, start, end, kind: "total" | "step"}
+function waterfall(el, rows) {
+  const W = el.clientWidth || 600, lw = labelWidth(W), rowH = 24, barH = 14, top = 4, right = W - 60;
+  const H = top + rows.length * rowH + 22;
+  const vals = rows.flatMap(r => [r.start, r.end]);
+  const ticks = niceTicks(Math.min(0, ...vals), Math.max(...vals), Math.max(2, Math.floor((right - lw) / 80)));
+  const lo = Math.min(ticks[0], ...vals), hi = Math.max(ticks[ticks.length - 1], ...vals);
+  const x = v => lw + (right - lw) * (v - lo) / (hi - lo || 1);
+  let b = xAxis(x, ticks, top, top + rows.length * rowH, v => num(v, 0));
+  rows.forEach((r, i) => {
+    const y = top + i * rowH, yb = y + (rowH - barH) / 2;
+    const color = r.kind === "total" ? "var(--neutral)" : r.end >= r.start ? "var(--pos)" : "var(--neg)";
+    b += `<text x="${lw - 8}" y="${y + rowH / 2 + 4}" text-anchor="end"${r.kind === "total" ? ' class="strong"' : ""}>${esc(clip(r.label, labelChars(lw)))}</text>`;
+    b += `<path d="${barPath(x(r.start), x(r.end), yb, barH)}" style="fill:${color}"/>`;
+    if (i < rows.length - 1) b += `<line x1="${x(r.end)}" x2="${x(r.end)}" y1="${yb + barH}" y2="${yb + rowH}" style="stroke:var(--axis)"/>`;
+    const txt = r.kind === "total" ? num(r.end) : signed(r.end - r.start);
+    b += `<text x="${x(Math.max(r.start, r.end)) + 6}" y="${y + rowH / 2 + 4}"${r.kind === "total" ? ' class="strong"' : ""}>${txt}</text>`;
+    b += `<rect class="hit" x="0" y="${y}" width="${W}" height="${rowH}"${tipAttr(r.tip)}/>`;
+  });
+  el.innerHTML = svg(W, H, b);
+}
+
+function legend(el, items) {
+  el.innerHTML = items.map(([label, color, cls]) => `<span class="${cls || ""}" style="--c:${color}">${esc(label)}</span>`).join("");
+}
+
+function varTip(v) {
+  return `<b>${esc(v.name)}</b><br><span class="k">${esc(v.factor)} / ${esc(v.sub)}</span><br>` +
+    `<span class="k">Overall weight</span> ${pct(v.W, 2)}<br><span class="k">Points</span> ${num(v.min, 0)} to ${num(v.max, 0)}<br>` +
+    `<span class="k">Swing</span> ${num(v.swing, 2)} pts (${pct(v.swingShare)} of total)<br>` +
+    `<span class="k">Variance share</span> ${pct(v.varShare)}<br><span class="k">Grade changes on a 1-step move</span> ${pct(v.sens)}`;
+}
+
+function render() {
+  const t = T, k = t.kpi;
+  document.getElementById("subtitle").textContent = `${DATA.source} · ${t.name} · ${k.sims.toLocaleString()} simulated customers`;
+  const best = t.grades.reduce((a, g) => g.share > a.share ? g : a);
+  document.getElementById("tiles").innerHTML = [
+    ["Variables", k.n, "in this theme"],
+    ["Effective variables", num(k.neff), `N_eff = 1 / ΣW² · ${pct(k.neff / k.n, 0)} of the count`],
+    ["Score range", `${num(k.lo, 0)} to ${num(k.hi, 0)}`, "all lowest to all highest"],
+    ["Expected score", num(k.mean), `sd ${num(k.sd)} with uniform picks`],
+    ["Most common grade", esc(best.name), `${pct(best.share, 0)} of simulated customers`],
+  ].map(([l, v, n]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
+
+  const fl = t.factors.map(f => [f.name, fcol(f.f)]);
+  legend(document.getElementById("factorLegend"), fl);
+  const seg = (f, key, what) => ({value: f[key], color: fcol(f.f), ink: [2, 3, 4].includes(f.f) ? "#0b0b0b" : "#fff", tip: `<b>${esc(f.name)}</b><br><span class="k">${what}</span> ${pct(f[key])}`});
+  stacked(document.getElementById("shares"), [
+    {label: "Weight", segs: t.factors.map(f => seg(f, "weight", "Share of weight"))},
+    {label: "Swing", segs: t.factors.map(f => seg(f, "swingShare", "Share of swing"))},
+    {label: "Variance", segs: t.factors.map(f => seg(f, "varShare", "Share of variance"))},
+  ]);
+
+  legend(document.getElementById("swingLegend"), [...fl, ["W × 100", "var(--ink)", "tick"]]);
+  const vs = [...t.vars].sort((a, b) => b.swing - a.swing);
+  hbars(document.getElementById("swing"), vs.map(v => ({label: v.name, value: v.swing, tick: v.W * 100, color: fcol(v.f), tip: varTip(v)})),
+    {valueFmt: v => num(v, 1)});
+
+  document.getElementById("histSub").textContent =
+    `Scores of ${k.sims.toLocaleString()} customers who pick each category with equal chance. Simulated mean ${num(k.simMean)} (formula ${num(k.mean)}), sd ${num(k.simSd)} (formula ${num(k.sd)}). Shaded bands are the grades, with the share of customers in each.`;
+  histogram(document.getElementById("hist"), t);
+
+  const ss = [...t.vars].sort((a, b) => b.sens - a.sens).slice(0, 15);
+  hbars(document.getElementById("sens"), ss.map(v => ({label: v.name, value: v.sens, color: fcol(v.f),
+    tip: varTip(v) + `<br><span class="k">Up / down</span> ${pct(v.sensUp)} / ${pct(v.sensDown)}`})), {fmt: v => pct(v, 0), valueFmt: v => pct(v)});
+
+  document.getElementById("stressSub").textContent =
+    `Share of simulated customers whose grade changes when one factor's weight is cut or raised by ${pct(DATA.shock, 0)} (the other factors re-scaled to keep the total at 1).`;
+  tornado(document.getElementById("stress"), [...t.stress].sort((a, b) => (b.up + b.down) - (a.up + a.down)).map(s => ({
+    label: s.name, left: s.down, right: s.up, color: fcol(s.f),
+    tip: `<b>${esc(s.name)}</b><br><span class="k">Weight −${pct(DATA.shock, 0)}</span> ${pct(s.down)} change grade, mean shift ${signed(s.downShift, 2)}<br>` +
+         `<span class="k">Weight +${pct(DATA.shock, 0)}</span> ${pct(s.up)} change grade, mean shift ${signed(s.upShift, 2)}`})), DATA.shock);
+
+  const sel = document.getElementById("customer");
+  sel.innerHTML = t.customers.map((c, i) => `<option value="${i}">${esc(c.name)} · ${num(c.total)} · ${esc(c.grade || "")}</option>`).join("");
+  customerIdx = Math.min(customerIdx, t.customers.length - 1);
+  sel.value = customerIdx;
+  renderWaterfall();
+  renderTable();
+}
+
+function renderWaterfall() {
+  const t = T, c = t.customers[customerIdx];
+  if (!c) return;
+  const sorted = [...c.contribs].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+  const top = sorted.slice(0, DATA.waterfallTop), rest = sorted.slice(DATA.waterfallTop);
+  let acc = t.kpi.mean;
+  const rows = [{label: "Average customer", start: 0, end: acc, kind: "total", tip: `<b>Average customer</b><br>Expected score ${num(acc)} with uniform picks`}];
+  top.forEach(d => {
+    const v = t.vars[d.v];
+    rows.push({label: v.name, start: acc, end: acc + d.delta, kind: "step",
+      tip: `<b>${esc(v.name)}</b><br><span class="k">Pick</span> ${esc(clip(d.pick, 120))}<br><span class="k">Points</span> ${num(d.points, 0)} (average ${num(v.mean)})<br>` +
+           `<span class="k">Weight</span> ${pct(v.W, 2)}<br><span class="k">Contribution</span> ${signed(d.delta, 2)}`});
+    acc += d.delta;
+  });
+  if (rest.length) {
+    const s = rest.reduce((a, d) => a + d.delta, 0);
+    rows.push({label: `Other ${rest.length} variables`, start: acc, end: acc + s, kind: "step", tip: `<b>Other ${rest.length} variables</b><br><span class="k">Contribution</span> ${signed(s, 2)}`});
+    acc += s;
+  }
+  rows.push({label: `Score · ${c.grade || ""}`, start: 0, end: c.total, kind: "total", tip: `<b>${esc(c.name)}</b><br>Score ${num(c.total)}, grade ${esc(c.grade || "–")}`});
+  waterfall(document.getElementById("waterfall"), rows);
+}
+
+const COLS = [
+  ["Factor", v => v.factor, v => `<span class="sw" style="background:${fcol(v.f)}"></span>${esc(v.factor)}`],
+  ["Sub-factor", v => v.sub, v => esc(v.sub)],
+  ["Variable", v => v.name, v => esc(v.name)],
+  ["Overall weight", v => v.W, v => pct(v.W, 2)],
+  ["Points", v => v.max - v.min, v => `${num(v.min, 0)} to ${num(v.max, 0)}`],
+  ["Swing (pts)", v => v.swing, v => num(v.swing, 2)],
+  ["Swing share", v => v.swingShare, v => pct(v.swingShare)],
+  ["Variance share", v => v.varShare, v => pct(v.varShare)],
+  ["Grade sensitivity", v => v.sens, v => pct(v.sens)],
+];
+let sortCol = 5, sortDesc = true;
+function renderTable() {
+  const rows = [...T.vars].sort((a, b) => {
+    const x = COLS[sortCol][1](a), y = COLS[sortCol][1](b);
+    return (x < y ? -1 : x > y ? 1 : 0) * (sortDesc ? -1 : 1);
+  });
+  document.getElementById("table").innerHTML =
+    `<thead><tr>${COLS.map((c, i) => `<th data-col="${i}">${c[0]}${i === sortCol ? (sortDesc ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead>` +
+    `<tbody>${rows.map(v => `<tr>${COLS.map(c => `<td>${c[2](v)}</td>`).join("")}</tr>`).join("")}</tbody>`;
+}
+
+document.getElementById("table").addEventListener("click", e => {
+  const th = e.target.closest("th");
+  if (!th) return;
+  const i = +th.dataset.col;
+  sortDesc = i === sortCol ? !sortDesc : i > 2;
+  sortCol = i;
+  renderTable();
+});
+document.getElementById("customer").addEventListener("change", e => { customerIdx = +e.target.value; renderWaterfall(); });
+
+const tabs = document.getElementById("tabs");
+if (DATA.themes.length > 1) {
+  tabs.innerHTML = DATA.themes.map((t, i) => `<button data-i="${i}" aria-pressed="${i === 0}">${esc(t.name)}</button>`).join("");
+  tabs.addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    T = DATA.themes[+btn.dataset.i];
+    tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === btn));
+    render();
+  });
+}
+
+const tip = document.getElementById("tip");
+document.addEventListener("mousemove", e => {
+  const t = e.target.closest && e.target.closest("[data-tip]");
+  if (!t) { tip.style.display = "none"; return; }
+  tip.innerHTML = t.getAttribute("data-tip");
+  tip.style.display = "block";
+  const r = tip.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 14;
+  tip.style.left = Math.max(8, x) + "px";
+  tip.style.top = Math.max(8, y) + "px";
+});
+
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+render();
+</script>
+</body>
+</html>

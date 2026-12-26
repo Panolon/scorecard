@@ -13,7 +13,7 @@ so each variable's influence can be measured exactly:
     N_eff       = 1 / sum W_v^2                      effective number of variables
 
 Simulated customers pick each variable's category uniformly at random (the same
-assumption as make_test.py). They give the score distribution, how often a
+assumption as test_scorecard.py). They give the score distribution, how often a
 one-category move changes the grade, and how sensitive grades are to the factor
 weights. The report has one tab per theme and works offline (no external files).
 """
@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from make_test import make_customers
+from test_scorecard import make_customers
 from scorecard.reader import read_scorecard
 from scorecard.scoring import grade_for, iter_variables, score_card, variable_key
 from scorecard.validate import validate
@@ -342,7 +342,7 @@ td .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; mar
       <li><b>Range.</b> Lowest score <code>Σ W·min</code>, highest <code>Σ W·max</code>. The swings add up to the difference.</li>
       <li><b>Expected score and spread.</b> If each category is picked with equal chance and variables independently, <code>E = Σ W·mean</code> and <code>Var = Σ W²·Var(points)</code>. A variable's variance share is <code>W²·Var(points) / Var</code>.</li>
       <li><b>Effective number of variables.</b> <code>N_eff = 1 / Σ W²</code>: the number of equally weighted variables with the same concentration. Far below the actual count means a few variables dominate.</li>
-      <li><b>Simulation.</b> Grade shares, grade sensitivity and the stress test use simulated customers with uniform random picks (same as make_test.py). Real customers are not uniform, so read these as properties of the weights, not of a portfolio.</li>
+      <li><b>Simulation.</b> Grade shares, grade sensitivity and the stress test use simulated customers with uniform random picks (same as test_scorecard.py). Real customers are not uniform, so read these as properties of the weights, not of a portfolio.</li>
       <li><b>Unanswered items</b> are re-scaled away in the workbook; this analysis assumes everything is answered.</li>
     </ul>
   </section>

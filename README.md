@@ -1,6 +1,28 @@
 # Scorecard generator
 
-Turns a weights table (`weights.xlsx`) into a scorecard workbook. In the workbook, an analyst picks a category for each item from a dropdown, and Excel calculates the scores and the grade.
+## Basel slotting criteria
+
+This repo builds scorecards for rating specialised lending, such as real estate finance, where repayment depends mainly on the cash flows of the financed asset. The approach is modelled on the Basel Committee's **supervisory slotting approach**, published by the Bank for International Settlements (BIS):
+
+> [Basel Framework, CRE33: IRB approach: supervisory slotting approach for specialised lending](https://www.bis.org/committees/bcbs/basel-framework/81422/chapter.pdf) (effective 15 December 2019, last updated 8 December 2022)
+
+## Overview
+
+From a single weights table (`weights.xlsx`), you can generate a scorecard, test it on sample customers and analyse how its weights behave. Each step is one command and takes about a second or less with the included table, so you can adjust the weights and check the effect straight away.
+
+| Step | Command | What you get |
+|---|---|---|
+| **Generate** | `main.py` | A ready-to-use Excel scorecard with dropdowns, scores and a grade |
+| **[Test](#testing-the-scorecard-with-sample-customers)** | `test_scorecard.py` | The lowest, highest and random sample customers scored side by side, with Excel's totals checked against Python's |
+| **[Analyse](#analysing-the-weights)** | `analyze.py` | An offline HTML report showing which variables drive the score, how scores and grades are distributed, and how sensitive grades are to changes in the weights |
+
+Preview of the analysis report for the included `weights.xlsx` (*Complete and stabilised* theme, simulated customers):
+
+[![Analysis report: summary figures, each factor's share of the score, swing by variable and score distribution](docs/analysis-preview.png)](analysis.html)
+
+The full report, [analysis.html](analysis.html), also covers grade sensitivity, a weight stress test and a breakdown of individual customers' scores. Download it and open it in a browser, as GitHub shows only its source code.
+
+In the scorecard workbook, pick a category for each item from a dropdown, and Excel calculates the scores and the grade.
 
 The generated workbook needs only Excel. All scoring is done with Excel formulas, so the file can be filled in, emailed and kept on file without Python.
 
@@ -19,12 +41,7 @@ python main.py weights.xlsx -o scorecard.xlsx
 | `-o`, `--output` | Output workbook (default `scorecard.xlsx`) |
 | `--force` | Generate the workbook even if the weights table has errors (for previewing a work in progress) |
 
-If the table has problems, the script lists them with their row numbers (and theme, if there are several) and stops without generating anything:
-
-```
-[ERROR] Under construction, row 6: variable weights under 'Financial ratios' sum to 0.8, expected 1
-[ERROR] For acquisition, row 14: 'Loan to Cost' (Financial strength / Financial ratios) has no categories
-```
+If the table has problems, the script lists them with their row numbers (and theme, if there are several) and stops without generating anything.
 
 ## Input: the weights table
 
@@ -33,24 +50,29 @@ Each sheet holds one flat table. Row 1 is a header and is skipped. You can add a
 | A | B | C | D | E | F | G | H |
 |---|---|---|---|---|---|---|---|
 | Factor | W | Sub-factor | W | Variable | W | Category | Points |
-| Financial strength | 0.20 | Financial ratios | 0.19 | DSCR | 0.10 | DSCR >= 1.15 | 100 |
-| | | | | | | 1.10 <= DSCR < 1.15 | 50 |
-| | | | | | | 1 <= DSCR < 1.10 | -50 |
-| | | Loan to Value (LTV) | 0.21 | | | LTV <= 65% | 100 |
-| | | | | | | 65% < LTV <= 75% | 65 |
+| Financial strength | 0.25 | Market conditions | 0.25 | | | Strong: Supply and demand in equilibrium; new competing properties equal to or below forecast demand | 100 |
+| | | | | | | Good: Supply and demand in equilibrium; new competing properties roughly equal to forecast demand | 70 |
+| | | | | | | Satisfactory: Roughly in equilibrium; competing properties arriving or planned; design may not be state of the art | 40 |
+| | | | | | | Weak: Weak market, recovery uncertain; losing tenants at lease expiry; new leases on less favourable terms | 10 |
+| | | Financial ratios and advance rate | 0.25 | DSCR | 0.5 | Strong: DSCR is strong | 100 |
+| | | | | | | Good: DSCR is satisfactory | 70 |
+| | | | | | | Satisfactory: DSCR has deteriorated | 40 |
+| | | | | | | Weak: DSCR has deteriorated significantly | 10 |
+
+This is an excerpt from the *Complete and stabilised* sheet of `weights.xlsx`. The factors, sub-factors and category descriptions are adapted from [CRE33.14](https://www.bis.org/committees/bcbs/basel-framework/81422/chapter.pdf).
 
 Rules:
 
 - **One row per category.** Each category gets the points in column H. Points can be negative.
 - **A blank cell means "same as the row above".** You only need to fill in a factor, sub-factor or variable on its first row. You can repeat it on later rows if you like, but a repeated weight must be identical each time.
-- **A sub-factor can be scored directly.** Leave the Variable name blank (as for LTV above) and it is scored as a single variable with weight 1. Its W cell can be blank or 1.
+- **A sub-factor can be scored directly.** Leave the Variable name blank (as for Market conditions above) and it is scored as a single variable with weight 1. Its W cell can be blank or 1.
 - **Weights must sum to 1** at each level: across all factors, across the sub-factors of each factor, and across the variables of each sub-factor.
 - **List only the categories an analyst can choose.** The dropdown offers exactly the categories in the table, with no automatic "Non-applicable" option.
 - **Category names can be any length.** Within a variable, two names must not differ only in upper/lower case.
 
 ### Themes: one sheet per theme
 
-To score the same kind of deal under different weightings, for example *Under construction* and *For acquisition*, put each weighting on its own sheet in the same workbook. **The sheet name is the theme name.** A workbook with only one sheet (plus an optional `Grades` sheet) is a single-theme scorecard with no theme selector.
+To score the same kind of deal under different weightings, for example *Complete and stabilised*, *Complete but not stabilised* and *Construction phase* (the property phases in [CRE33.14](https://www.bis.org/committees/bcbs/basel-framework/81422/chapter.pdf)), put each weighting on its own sheet in the same workbook. **The sheet name is the theme name.** A workbook with only one sheet (plus an optional `Grades` sheet) is a single-theme scorecard with no theme selector.
 
 - **Items are matched across themes by name** (Factor / Sub-factor / Variable). A theme can leave out items or add its own, and each theme sets its own weights.
 - **Each theme's weights must sum to 1** at every level, checked theme by theme.
@@ -67,6 +89,17 @@ Add a sheet named `Grades` with a grade name in column A and a minimum score in 
 | Fair | 50 | 1.6% |
 | Satisfactory | 25 | 5.6% |
 | Weak | -100 | 16% |
+
+The PDs above are examples and they equal twice the expected loss rates implied by CRE33.9 for specialised lending other than high-volatility commercial real estate (expected loss risk weight × 8%), which is what PD = expected loss ÷ LGD gives with an assumed loss given default (LGD) of 50%:
+
+| Example grade | CRE33 category | CRE33.9 weight | Expected loss (× 8%) | PD at 50% LGD |
+|---|---|---|---|---|
+| Strong | Strong | 5% | 0.4% | 0.8% |
+| Fair | Good | 10% | 0.8% | 1.6% |
+| Satisfactory | Satisfactory | 35% | 2.8% | 5.6% |
+| Weak | Weak | 100% | 8% | 16% |
+
+Replace them with PDs calibrated to your own portfolio before using them for IFRS 9 or any other real purpose.
 
 If there is no `Grades` sheet, placeholder bands are used: Strong 80, Good 60, Satisfactory 40, Weak 0, with no PD. The bands are shared by all themes.
 
@@ -105,10 +138,10 @@ All weights are those of the selected theme.
 
 ## Testing the scorecard with sample customers
 
-`make_test.py` scores made-up customers and writes them side by side to `test.xlsx`:
+`test_scorecard.py` scores made-up customers and writes them side by side to `test.xlsx`:
 
 ```
-python make_test.py weights.xlsx -o test.xlsx --n 3 --seed 42
+python test_scorecard.py weights.xlsx -o test.xlsx --n 3 --seed 42
 ```
 
 | Customer | Selection on every variable | Purpose |
@@ -145,13 +178,13 @@ With every item answered, the total is `Σ W × points`, where `W = w_factor × 
 | One customer's score | Waterfall from the average customer to the final score, for the test customers |
 | All variables | Sortable table of the numbers above |
 
-Simulated customers pick each category with equal chance, as in `make_test.py`. `--customers` sets the number of random customers in the waterfall (default 3). The script stops if the weights table has errors.
+Simulated customers pick each category with equal chance, as in `test_scorecard.py`. `--customers` sets the number of random customers in the waterfall (default 3). The script stops if the weights table has errors.
 
 ## Project layout
 
 ```
 main.py                 command-line entry point
-make_test.py            writes test.xlsx with Lowest / Highest / Random test customers
+test_scorecard.py       writes test.xlsx with Lowest / Highest / Random test customers
 analyze.py              writes an HTML report on how the weights drive scores
 scorecard/
   model.py              data classes: Factor > SubFactor > Variable > Category (each item has a weight per theme), Grade, Issue

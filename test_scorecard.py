@@ -1,6 +1,6 @@
 """Score test customers through the scorecard and write them to test.xlsx.
 
-    python make_test.py weights.xlsx -o test.xlsx --n 3 --seed 42
+    python test_scorecard.py weights.xlsx -o test.xlsx --n 3 --seed 42
 
 Customers:
     Lowest     the lowest-point category on every variable (the scorecard's lower bound)
