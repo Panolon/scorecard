@@ -1,0 +1,10 @@
+# Python
+.venv/
+__pycache__/
+
+# Generated workbooks (recreate with main.py and test_scorecard.py)
+/scorecard.xlsx
+/test.xlsx
+
+# Excel lock files
+~$*.xlsx
