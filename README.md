@@ -195,3 +195,9 @@ scorecard/
 ```
 
 
+
+## License
+
+Released under the [MIT License](LICENSE).
+
+The licence does not cover material from the Basel Framework, which is © Bank for International Settlements. This includes the CRE33 wording adapted in `weights.xlsx`, `analysis.html` and this README. Check the [BIS website](https://www.bis.org) for its terms of use before reusing that material. This project is not affiliated with or endorsed by the BIS.
